@@ -18,6 +18,7 @@ static void mail_admins(Connection *c, const char *text) {
     for (char *t = strtok_r(list, ",", &save); t; t = strtok_r(NULL, ",", &save)) {
         while (*t == ' ') t++;
         RequestSendMail(c, t, "Shield Bot", text);
+        printf("mail send -> %s: %s\n", t, text);
     }
 }
 
