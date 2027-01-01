@@ -24,9 +24,7 @@ void shield_tick(Connection *c) {
     HeartbeatTick(c);
 
     if (finished) { /* msg nikalne ke liye 3s ruko, phir logout */
-        /* Help ON ho to help list ke liye kam se kam 8s, max 60s */
-        time_t now = time(NULL);
-        if ((now - finished >= 3 && (!c->alliance.auto_help || now - started >= 8)) || now - started >= 60) { disconnect(c); exit(code); }
+        if (time(NULL) - finished >= 3) { disconnect(c); exit(code); }
         return;
     }
     int timeout = time(NULL) - started >= 30;
@@ -38,8 +36,8 @@ void shield_tick(Connection *c) {
         ? (long long)(c->shield_info.begin_time + c->shield_info.duration) - (long long)c->server_time : 0;
     char text[160];
 
-    if (left > RENEW_SECONDS || getenv("NO_SHIELD")) {
-        printf("[RESULT] ends_in=%lld\n", left > 0 ? left : 0);
+    if (left > RENEW_SECONDS) {
+        printf("[RESULT] ends_in=%lld\n", left);
         snprintf(text, sizeof text, "I am Alive! %sShield bacha: %lldh %lldm",
                  used ? "Naya shield laga. " : "", left / 3600, left % 3600 / 60);
     } else if (!used) {
@@ -53,7 +51,6 @@ void shield_tick(Connection *c) {
         snprintf(text, sizeof text, "I am Alive! Shield lagane ka confirmation nahi mila, check karo.");
         code = 2;
     }
-    /* extra login ya shield OFF par guild chat me msg nahi */
-    if (!getenv("NO_SHIELD") && (used || !getenv("QUIET"))) guild_say(c, text);
+    guild_say(c, text);
     finished = time(NULL);
 }
