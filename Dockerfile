@@ -1,5 +1,5 @@
 FROM debian:bookworm-slim AS build
-RUN apt-get update && apt-get install -y --no-install-recommends git gcc libc6-dev cmake make ca-certificates
+RUN apt-get update && apt-get install -y --no-install-recommends git gcc libc6-dev cmake make ca-certificates python3
 RUN git clone https://github.com/halloweeks/lords-mobile-bot /src && git -C /src checkout 7edf561bae136e918d7d2c0322b780a249da1ed8
 # Fix: shield_always_on was setting protection.enabled
 RUN sed -i '/"protection.shield_always_on"/,/return true/ s/c->protection.enabled =/c->protection.shield_always_on =/' /src/src/config.c \
@@ -16,12 +16,16 @@ RUN cd /src/src \
  && grep -q 'last_try < 60' protocol.c && grep -q 'last_try = time' protocol.c \
  && grep -q '== SHIELD_14D) {' protocol.c && grep -q SHIELD_RENEW_SECONDS protocol.c \
  && test "$(grep -c 'SHIELD\] ends_in' protocol.c)" = 2
+# Admin-only commands, multiple admins
+COPY bot_cmd.c /src/src/
+COPY patch.py /tmp/
+RUN python3 /tmp/patch.py
 RUN cmake -S /src -B /src/build && cmake --build /src/build
 
-FROM debian:bookworm-slim
-RUN apt-get update && apt-get install -y --no-install-recommends python3 python3-aiohttp
+FROM python:3.12-slim-bookworm
+RUN pip install --no-cache-dir 'aiohttp>=3.10,<4' 'pymongo>=4.13,<5'
 WORKDIR /app
 COPY --from=build /src/build/client .
 COPY start.sh panel.py ./
 EXPOSE 8000
-CMD ["python3", "-u", "panel.py"]
+CMD ["python", "-u", "panel.py"]

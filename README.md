@@ -27,6 +27,7 @@ Zaroori (ACCESS_KEY, DEVICE_UUID, PANEL_PASSWORD ko **Secret** rakhein):
 | ACCESS_KEY | Login key |
 | ADMIN_NAME | Admin ka in-game naam (commands ke liye) |
 | PANEL_PASSWORD | Panel password |
+| MONGO_URI | MongoDB Atlas connection string (Secret) |
 
 Optional:
 
@@ -34,13 +35,15 @@ Optional:
 |---|---|
 | SHIELD_ALWAYS_ON | true |
 | SHIELD_RENEW_MINUTES | 5 (sirf poora number) |
-| SHIELD_PRIORITY | SHIELD_4H, SHIELD_8H, SHIELD_12H, SHIELD_1D |
+| SHIELD_PRIORITY | sab shields (kaunse use hon) |
+| SHIELD_SMALLEST_FIRST | true (false = badi pehle) |
+| MONGO_DB | lmbot |
 | SHIELD_ON_ATTACK / SHIELD_ON_SCOUT | true |
 | AUTO_HELP / AUTO_GIFTS | false |
 | COMMAND_PREFIX | $ |
 | COMMAND_INPUT / COMMAND_OUTPUT | GUILD / MAIL (WORLD bhi) |
 | SERVER_ADDR / SERVER_PORT | 192.243.44.63 / 5999 |
-| VERSION_MAJOR / MINOR / PATCH | 2 / 197 / 308 |
+| VERSION_MAJOR / MINOR / PATCH | 2 / 214 / 328 |
 
 Shield values: SHIELD_4H, 8H, 12H, 1D, 3D, 7D, 14D (har ek ke aage `SHIELD_`). Example: `SHIELD_1D, SHIELD_3D`
 
@@ -48,7 +51,7 @@ Shield values: SHIELD_4H, 8H, 12H, 1D, 3D, 7D, 14D (har ek ke aage `SHIELD_`). E
 
 **Plan:** naye Koyeb accounts ko ab paid Pro plan ($29/month + compute) lena padta hai. Purane Starter accounts par free instance milta hai.
 
-1. GitHub par **private** repo banayein. `Dockerfile`, `start.sh`, `panel.py`, `README.md` upload karein.
+1. GitHub par **private** repo banayein. `Dockerfile`, `start.sh`, `panel.py`, `bot_cmd.c`, `patch.py`, `README.md` upload karein.
 2. Koyeb → **Create Web Service** → **GitHub** → repo chunein.
 3. Builder: **Dockerfile**.
 4. **Environment variables** mein upar wale variables daalein.
@@ -59,6 +62,19 @@ Shield values: SHIELD_4H, 8H, 12H, 1D, 3D, 7D, 14D (har ek ke aage `SHIELD_`). E
 9. `https://<app-naam>.koyeb.app` kholein. Username `admin`, password `PANEL_PASSWORD`.
 
 **Free instance:** 1 ghanta traffic na aaye to so jaata hai, tab bot bhi band ho jaata hai. UptimeRobot jaisi service se har 5 minute `/health` ping karein. Phir bhi 24/7 guarantee nahi hai.
+
+## Commands (sirf admin)
+| Command | Kaam |
+|---|---|
+| $send Name food 5m | Name ko resource bhejo (food, wood, stone, ore, gold) |
+| $food 5m | Khud ko bhejo |
+| $bal | Balance |
+| $shield ya $shiled | Shield ka bacha time |
+| $stop | Transfer roko |
+| $admins | Extra admins dekho |
+| $addadmin Name / $deladmin Name | Sirf owner (ADMIN_NAME, comma se kai ho sakte hain) |
+
+MongoDB mein admins, shield expiry, balance (`state`) aur transfer requests (`transfers`) save hote hain. Shield lagane ka faisla game server ke data se hota hai. Atlas mein Network Access allow karein.
 
 ## Panel
 Shield ka bacha time, current variables aur live logs dikhte hain. Setting badalni ho to Koyeb mein variable badal kar redeploy karein.
