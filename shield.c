@@ -1,4 +1,4 @@
-/* Login -> shield check -> zaroorat ho to sabse chhoti shield -> admin ko mail -> logout */
+/* Login -> shield check -> zaroorat ho to sabse chhoti shield -> guild chat msg -> logout */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -11,15 +11,9 @@
 void UsePriorityShield(Connection *c);
 int only_shield_packets = 0;
 
-static void mail_admins(Connection *c, const char *text) {
-    const char *env = getenv("ADMIN_NAME");
-    char list[256], *save = NULL;
-    snprintf(list, sizeof list, "%s", env ? env : "");
-    for (char *t = strtok_r(list, ",", &save); t; t = strtok_r(NULL, ",", &save)) {
-        while (*t == ' ') t++;
-        RequestSendMail(c, t, "Shield Bot", text);
-        printf("mail send -> %s: %s\n", t, text);
-    }
+static void guild_say(Connection *c, const char *text) {
+    RequestSendChat(c, 1, text); /* 1 = guild */
+    printf("guild chat send -> %s\n", text);
 }
 
 void shield_tick(Connection *c) {
@@ -29,7 +23,7 @@ void shield_tick(Connection *c) {
     if (!started) { started = time(NULL); only_shield_packets = 1; }
     HeartbeatTick(c);
 
-    if (finished) { /* mail nikalne ke liye 3s ruko, phir logout */
+    if (finished) { /* msg nikalne ke liye 3s ruko, phir logout */
         if (time(NULL) - finished >= 3) { disconnect(c); exit(code); }
         return;
     }
@@ -44,19 +38,19 @@ void shield_tick(Connection *c) {
 
     if (left > RENEW_SECONDS) {
         printf("[RESULT] ends_in=%lld\n", left);
-        snprintf(text, sizeof text, "I am alive! %sShield bacha: %lldh %lldm",
+        snprintf(text, sizeof text, "I am Alive! %sShield bacha: %lldh %lldm",
                  used ? "Naya shield laga. " : "", left / 3600, left % 3600 / 60);
     } else if (!used) {
         used = 1;
         UsePriorityShield(c);
         if (c->shield_info.pending) return;
-        snprintf(text, sizeof text, "I am alive! Bag mein shield nahi hai!");
+        snprintf(text, sizeof text, "I am Alive! Bag mein shield nahi hai!");
         code = 3;
     } else {
         if (!timeout) return; /* server ke jawab ka wait */
-        snprintf(text, sizeof text, "I am alive! Shield lagane ka confirmation nahi mila, check karo.");
+        snprintf(text, sizeof text, "I am Alive! Shield lagane ka confirmation nahi mila, check karo.");
         code = 2;
     }
-    mail_admins(c, text);
+    guild_say(c, text);
     finished = time(NULL);
 }
