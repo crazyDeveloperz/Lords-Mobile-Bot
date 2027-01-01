@@ -181,7 +181,7 @@ async def supervisor():
     task, wait_until = None, 0
     while True:
         try:
-            on = settings()["on"]
+            on = (await asyncio.to_thread(settings))["on"]
             if task and task.done():
                 task, wait_until = None, time.time() + 300
             if on and not task and time.time() >= wait_until:
