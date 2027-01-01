@@ -12,7 +12,7 @@ edit(main, "BotTick(c);", "shield_tick(c);")
 # Koi command ya extra request nahi
 for line in ("command_handler(c, c->chat.player_name, c->chat.message);",
              "command_handler(c, c->mail.sender_name, c->mail.content);",
-             "RequestRallyList(c);", "RequestAllianceMemberInfo(c);"):
+             "RequestAllianceGiftInfo(c);", "RequestRallyList(c);", "RequestAllianceMemberInfo(c);"):
     edit(main, "\t\t\t\t\t" + line, "")
 prepend(main, '#include "connection.h"\nvoid shield_tick(Connection *c);\n')
 
@@ -25,3 +25,11 @@ edit("/src/src/connection.c", "if (enc) {",
      "\tif (enc) {")
 prepend("/src/src/connection.c", '#include <stdio.h>\n#include <stdlib.h>\n#include "packet_enum.h"\nextern int only_shield_packets;\n')
 edit("/src/CMakeLists.txt", "src/command.c", "src/command.c\n    src/shield.c")
+
+# Shield use par server ka jawab log me dikhao (0 = success)
+p = "/src/src/protocol.c"
+s = open(p, newline="").read()
+a = s.index("void RecvUseItem(")
+line = "uint8_t status = read_u8(data + offset); offset += 1;"
+b = s.index(line, a) + len(line)
+open(p, "w", newline="").write(s[:b] + '\n\tprintf("[USEITEM] status=%u\\n", status);' + s[b:])

@@ -24,9 +24,9 @@ void shield_tick(Connection *c) {
     HeartbeatTick(c);
 
     if (finished) { /* msg nikalne ke liye 3s ruko, phir logout */
-        /* help list aane ke liye kam se kam 8s, max 60s */
+        /* Help ON ho to help list ke liye kam se kam 8s, max 60s */
         time_t now = time(NULL);
-        if ((now - finished >= 3 && now - started >= 8) || now - started >= 60) { disconnect(c); exit(code); }
+        if ((now - finished >= 3 && (!c->alliance.auto_help || now - started >= 8)) || now - started >= 60) { disconnect(c); exit(code); }
         return;
     }
     int timeout = time(NULL) - started >= 30;

@@ -14,6 +14,7 @@ env = os.environ.get
 SECRETS = [env("ACCESS_KEY"), env("DEVICE_UUID")]
 KEY = {"_id": env("IGG_ID")}
 WAKE = threading.Event()
+CHECK_NOW = threading.Event()  # panel se Auto Shield ON hua
 state = None  # MongoDB collection
 
 # shield_priority: chhoti se badi
@@ -94,6 +95,8 @@ class Panel(BaseHTTPRequestHandler):
         if self.path != "/toggle" or key not in ("auto_shield", "auto_help") or value not in ("on", "off"):
             return self.send(400)
         save(**{key: value == "on"})
+        if key == "auto_shield" and value == "on":
+            CHECK_NOW.set()
         WAKE.set()
         self.send(200, "ok", "text/plain")
 
@@ -140,7 +143,7 @@ def main():
     threading.Thread(target=server.serve_forever, daemon=True).start()
     os.makedirs("data", exist_ok=True)
     first, fails, retry_at = True, 0, 0
-    every = int(env("EXTRA_LOGIN_MIN", "60")) * 60  # help ke liye har 1h login, 0 = band
+    every = int(env("EXTRA_LOGIN_MIN", "60")) * 60  # har 1h asli shield check + help, 0 = band
     while True:
         try:
             doc = state.find_one(KEY) or {}
@@ -151,8 +154,12 @@ def main():
             # start par ek login, uske baad sirf jab 5 min ya kam bache
             shield = setting(doc, "auto_shield")
             helping = setting(doc, "auto_help")
-            need = shield and left <= 300
-            extra = every and helping and time.time() - doc.get("last_login", 0) >= every
+            forced = CHECK_NOW.is_set()
+            CHECK_NOW.clear()
+            if forced:
+                fails, retry_at = 0, 0  # purana backoff hatao
+            need = shield and (forced or left <= 300)
+            extra = every and (shield or helping) and time.time() - doc.get("last_login", 0) >= every
             start = first and (shield or helping)
             if (start or need or extra) and time.time() >= retry_at:
                 first = False
