@@ -36,9 +36,15 @@ protection.shield_on_incoming_attack = ${SHIELD_ON_ATTACK:-true}
 protection.shield_on_incoming_scout = ${SHIELD_ON_SCOUT:-true}
 protection.shield_priority = ${ORDER}
 CFG
-# Reconnect after a disconnect, but wait 5 minutes so the server is not hammered
+# Login kam se kam: har jaldi disconnect par wait double (max 1 ghanta)
+BASE=${RECONNECT_SECONDS:-300}
+DELAY=$BASE
 while true; do
+    START=$(date +%s)
     stdbuf -oL -eL ./client config.cfg || true
-    echo "bot stopped, retrying in 300s"
-    sleep 300
+    RAN=$(( $(date +%s) - START ))
+    [ "$RAN" -ge 600 ] && DELAY=$BASE
+    echo "bot stopped after ${RAN}s, retrying in ${DELAY}s"
+    sleep "$DELAY"
+    if [ "$RAN" -lt 600 ]; then DELAY=$(( DELAY * 2 )); [ "$DELAY" -gt 3600 ] && DELAY=3600; fi
 done

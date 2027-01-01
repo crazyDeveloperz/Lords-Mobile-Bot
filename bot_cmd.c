@@ -1,5 +1,6 @@
 /* Admin-only commands. Replaces upstream command_handler (which let anyone send resources or use $su). */
 #include <stdio.h>
+#include <stdarg.h>
 #include <stdlib.h>
 #include <string.h>
 #include <strings.h>
@@ -55,8 +56,21 @@ static void set_admin(const char *name, int add) {
     rename(ADMINS ".tmp", ADMINS);
 }
 
+#define GUILD_CHAT 1
+
+/* Har reply guild chat mein jaata hai */
+void guild_say(Connection *c, const char *fmt, ...) {
+    char text[900];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(text, sizeof text, fmt, ap);
+    va_end(ap);
+    RequestSendChat(c, GUILD_CHAT, text);
+}
+
 static void reply(Connection *c, const char *to, const char *text) {
-    RequestSendMail(c, to, "Bot", text);
+    (void)to;
+    guild_say(c, "%s", text);
 }
 
 static void send_rss(Connection *c, const char *by, const char *target,
@@ -91,7 +105,7 @@ static void send_rss(Connection *c, const char *by, const char *target,
 
     FILE *f = fopen(EVENTS, "a");
     if (f) { fprintf(f, "%s\t%s\t%s\t%.0f\n", by, target, res, v); fclose(f); }
-    RequestSendMailFmt(c, by, "Bot", "Queued: %s %s -> %s", amount_str, res, target);
+    guild_say(c, "Queued: %s %s -> %s", amount_str, res, target);
 }
 
 static void shield_status(Connection *c, const char *to) {
@@ -99,7 +113,7 @@ static void shield_status(Connection *c, const char *to) {
     long long left = c->shield_info.active
         ? (long long)(c->shield_info.begin_time + c->shield_info.duration) - (long long)c->server_time : 0;
     if (left <= 0) { reply(c, to, "Shield OFF hai"); return; }
-    RequestSendMailFmt(c, to, "Shield", "Shield baki: %lldh %lldm", left / 3600, left % 3600 / 60);
+    guild_say(c, "Shield baki: %lldh %lldm", left / 3600, left % 3600 / 60);
 }
 
 void bot_command(Connection *c, const char *player, const char *message) {
@@ -113,7 +127,8 @@ void bot_command(Connection *c, const char *player, const char *message) {
     char *arg = strchr(text, ' ');
     if (arg) { *arg++ = 0; while (*arg == ' ') arg++; } else arg = text + strlen(text);
 
-    if (!strcasecmp(text, "bal")) ShowBankBalance(c, player);
+    if (!strcasecmp(text, "alive")) reply(c, player, "I am alive!");
+    else if (!strcasecmp(text, "bal")) ShowBankBalance(c, player);
     else if (!strcasecmp(text, "shield") || !strcasecmp(text, "shiled")) shield_status(c, player);
     else if (!strcasecmp(text, "stop")) { memset(&c->transfer, 0, sizeof c->transfer); reply(c, player, "Transfer roka gaya"); }
     else if (!strcasecmp(text, "admins")) {

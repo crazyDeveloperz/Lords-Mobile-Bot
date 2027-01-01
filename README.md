@@ -38,6 +38,7 @@ Optional:
 | SHIELD_PRIORITY | sab shields (kaunse use hon) |
 | SHIELD_SMALLEST_FIRST | true (false = badi pehle) |
 | MONGO_DB | lmbot |
+| RECONNECT_SECONDS | 300 (10 min se chhota session ho to wait double, max 3600) |
 | SHIELD_ON_ATTACK / SHIELD_ON_SCOUT | true |
 | AUTO_HELP / AUTO_GIFTS | false |
 | COMMAND_PREFIX | $ |
@@ -64,8 +65,11 @@ Shield values: SHIELD_4H, 8H, 12H, 1D, 3D, 7D, 14D (har ek ke aage `SHIELD_`). E
 **Free instance:** 1 ghanta traffic na aaye to so jaata hai, tab bot bhi band ho jaata hai. UptimeRobot jaisi service se har 5 minute `/health` ping karein. Phir bhi 24/7 guarantee nahi hai.
 
 ## Commands (sirf admin)
+Sabhi replies guild chat mein aate hain.
+
 | Command | Kaam |
 |---|---|
+| $alive | Guild chat mein "I am alive!" |
 | $send Name food 5m | Name ko resource bhejo (food, wood, stone, ore, gold) |
 | $food 5m | Khud ko bhejo |
 | $bal | Balance |
