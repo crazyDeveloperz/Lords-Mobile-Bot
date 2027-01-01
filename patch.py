@@ -20,8 +20,7 @@ prepend(main, '#include "connection.h"\nvoid shield_tick(Connection *c);\n')
 edit("/src/src/connection.c", "if (enc) {",
      "int type = conn->data[2] | (conn->data[3] << 8);\n"
      "\tif (only_shield_packets && type != _MSG_REQUEST_ACTIVE && type != _MSG_REQUEST_USEITEM\n"
-     "\t\t&& type != _MSG_REQUEST_SENDCHAT && type != 0x0b27 /* help */\n"
-     "\t\t&& type != _MSG_REQUEST_ALLYPOINT && type != _MSG_REQUEST_SEND_RESHELP) return true;\n"
+     "\t\t&& type != _MSG_REQUEST_SENDCHAT && type != 0x0b27 /* help */) return true;\n"
      '\tif (getenv("DEBUG_PACKETS")) printf("[TX] type=%d\\n", type);\n'
      "\tif (enc) {")
 prepend("/src/src/connection.c", '#include <stdio.h>\n#include <stdlib.h>\n#include "packet_enum.h"\nextern int only_shield_packets;\n')

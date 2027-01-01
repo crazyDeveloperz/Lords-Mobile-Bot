@@ -16,57 +16,17 @@ static void guild_say(Connection *c, const char *text) {
     printf("guild chat send -> %s\n", text);
 }
 
-/* SEND_FOOD = user ka naam. Max 4 march. 1 return = abhi kaam baaki */
-static int send_food(Connection *c, time_t started) {
-    static int step, before;
-    static uint64_t total;
-    static time_t begun;
-    const char *name = getenv("SEND_FOOD");
-    if (!name || step == 2) return 0;
-    if (step == 0) {
-        if (time(NULL) - started < 5) return 1; /* login data aane do */
-        uint64_t cap = c->supply_capacity;
-        total = c->resources.food;
-        if (total > cap * 4) total = cap * 4;
-        if (total > 4294967295ULL) total = 4294967295ULL;
-        if (!total) {
-            printf("[FOOD] error=%s\n", cap ? "food nahi hai" : "trading post data nahi mila");
-            step = 2;
-            return 0;
-        }
-        memset(&c->transfer, 0, sizeof c->transfer);
-        strncpy(c->transfer.target_name, name, 12);
-        c->transfer.resource_type = RESOURCE_FOOD;
-        c->transfer.amount = c->transfer.remaining = (uint32_t)total;
-        c->transfer.state = TRANSFER_FIND_TARGET;
-        before = c->player.current_marches;
-        begun = time(NULL);
-        step = 1;
-    }
-    ResourceTransferTick(c);
-    if (c->transfer.state == TRANSFER_IDLE || time(NULL) - begun >= 30
-        || (c->transfer.state == TRANSFER_SEND_MARCH && c->player.current_marches >= c->player.max_marches)) {
-        int n = c->player.current_marches - before;
-        uint64_t sent = (uint64_t)n * c->supply_capacity;
-        printf("[FOOD] marches=%d amount=%llu\n", n, (unsigned long long)(sent < total ? sent : total));
-        step = 2;
-        return 0;
-    }
-    return 1;
-}
-
 void shield_tick(Connection *c) {
     static time_t started, finished;
     static int used, code;
     if (c->server_time == 0) return;
     if (!started) { started = time(NULL); only_shield_packets = 1; }
     HeartbeatTick(c);
-    int busy = send_food(c, started);
 
     if (finished) { /* msg nikalne ke liye 3s ruko, phir logout */
-        /* food march aur help ke liye kam se kam 8s, max 60s */
+        /* help list aane ke liye kam se kam 8s, max 60s */
         time_t now = time(NULL);
-        if ((now - finished >= 3 && now - started >= 8 && !busy) || now - started >= 60) { disconnect(c); exit(code); }
+        if ((now - finished >= 3 && now - started >= 8) || now - started >= 60) { disconnect(c); exit(code); }
         return;
     }
     int timeout = time(NULL) - started >= 30;

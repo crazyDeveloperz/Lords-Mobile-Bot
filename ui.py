@@ -28,12 +28,6 @@ LOGIN = HEAD + """<form class="card login" method="post" action="/login">
 PANEL = HEAD + """<div class="wrap">
 <header><div class="logo">🛡️ Shield<span>Bot</span></div><a href="/logout">Logout</a></header>
 <div class="card hero"><div class="muted">Shield bacha hua</div><div class="big" id="left">--</div><div class="muted" id="ends"></div></div>
-<div class="grid">
-<div class="card"><div class="muted">🤝 Help bheji (24h)</div><div class="big" id="helps">0</div></div></div>
-<h2>FOOD BANK</h2><div class="card">
-<div class="muted">Bank user ka naam (save rahega)</div>
-<input id="bank" maxlength="12" placeholder="Username"><button class="btn" id="savebank">Save</button>
-<button class="btn" id="send">🌾 Send All Food</button><p class="muted" id="food" style="margin-top:12px"></p></div>
 <h2>CONTROLS</h2><div class="card" id="sw"></div>
 <h2>RESOURCES</h2><div class="grid" id="res"></div>
 <h2>STATUS</h2><div class="card muted" id="st"></div></div>
@@ -47,22 +41,10 @@ for(const k in names)$(k).onclick=async()=>{
   const on=$(k).getAttribute("aria-checked")!="true";
   await fetch("/toggle",{method:"POST",headers:{"X-Key":k,"X-Value":on?"on":"off"}});load();
 };
-let saved="",filled=false;
-function label(){$("send").textContent="🌾 Send All Food"+(saved?" → "+saved:"");}
-$("savebank").onclick=async()=>{
-  const r=await fetch("/bank",{method:"POST",body:$("bank").value});
-  $("food").textContent=r.ok?"Naam save ho gaya":"Naam galat hai (1-12 characters)";
-  if(r.ok){saved=$("bank").value.trim();label()}
-};
-$("send").onclick=async()=>{$("send").disabled=true;await fetch("/send",{method:"POST"});load()};
 async function load(){
   const r=await fetch("/api");if(r.status==401)return location="/";
   const d=await r.json(),m=Math.max(0,Math.floor(((d.shield_ends||0)-Date.now()/1000)/60));
   $("left").textContent=Math.floor(m/60)+"h "+m%60+"m";$("ends").textContent="Khatam: "+when(d.shield_ends);
-  saved=d.bank_name||"";label();
-  if(!filled){$("bank").value=saved;filled=true}
-  $("send").disabled=!saved||!!d.send_request;
-  if(d.food_result)$("food").textContent=d.food_result;$("helps").textContent=d.helps_24h;
   for(const k in names)$(k).setAttribute("aria-checked",d[k]);
   $("res").replaceChildren(...Object.entries(d.resources||{}).map(([n,v])=>{
     const c=document.createElement("div");c.className="card";
@@ -70,5 +52,5 @@ async function load(){
       Object.assign(document.createElement("div"),{className:"big",textContent:v}));return c}));
   $("st").textContent="Last login: "+when(d.last_login)+" · Result: "+(d.last_result||"-")+" · Resource update: "+when(d.resources_at);
 }
-load();setInterval(load,5000);
+load();setInterval(load,15000);
 </script>"""
