@@ -15,5 +15,5 @@ FROM python:3.12-slim-bookworm
 RUN pip install --no-cache-dir 'pymongo>=4.9,<5'
 WORKDIR /app
 COPY --from=build /src/build/client .
-COPY bot.py .
+COPY bot.py ui.py ./
 CMD ["python", "-u", "bot.py"]
