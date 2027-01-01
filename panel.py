@@ -15,7 +15,7 @@ DEFAULTS = {
     "AUTO_HELP": "false", "AUTO_GIFTS": "false",
     "COMMAND_PREFIX": "$", "COMMAND_INPUT": "GUILD", "COMMAND_OUTPUT": "MAIL",
     "SERVER_ADDR": "192.243.44.63", "SERVER_PORT": "5999",
-    "VERSION_MAJOR": "2", "VERSION_MINOR": "197", "VERSION_PATCH": "308",
+    "VERSION_MAJOR": "2", "VERSION_MINOR": "214", "VERSION_PATCH": "328",
 }
 CONFIG = {k: os.environ.get(k) or v for k, v in DEFAULTS.items()}
 
