@@ -1,25 +1,27 @@
-import re
-def edit(path, old, new, count):
+def edit(path, old, new, count=1):
     s = open(path, newline="").read()
     assert s.count(old) == count, (path, old, s.count(old))
     open(path, "w", newline="").write(s.replace(old, new))
-edit("/src/src/main.c", "command_handler(c, ", "bot_command(c, ", 2)
-s = open("/src/src/main.c", newline="").read()
-i = s.index("#include")
-open("/src/src/main.c", "w", newline="").write('#include "connection.h"\nvoid bot_command(Connection *c, const char *player, const char *message);\n' + s[i:])
-edit("/src/src/command.c", "if (strcmp(c->bot.admin_name, player_name) != 0) {", "if (0) { /* checked in bot_cmd.c */", 1)
-edit("/src/src/command.c", 'RequestSendMailFmt(c, player_name, "Bank Balance", ', "guild_say(c, ", 1)
-s = open("/src/src/command.c", newline="").read()
-open("/src/src/command.c", "w", newline="").write('#include "connection.h"\nvoid guild_say(Connection *c, const char *fmt, ...);\n' + s)
-# 4 KB buffers are too small for large server packets (size field is 16 bit)
-edit("/src/include/connection.h", "uint8_t buffer[4096];", "uint8_t buffer[65536];", 1)
-s = open("/src/include/connection.h", newline="").read()
-i = s.index("} PacketBuffer;"); j = s.rindex("uint8_t data[4096];", 0, i)
-open("/src/include/connection.h", "w", newline="").write(s[:j] + "uint8_t data[65536];" + s[j + len("uint8_t data[4096];"):])
-edit("/src/src/main.c", "#define BUFFER_SIZE 4096", "#define BUFFER_SIZE 65536", 1)
-# DEBUG_PACKETS=true: har bheje/aaye packet ka type log karo (type encrypt nahi hota)
-edit("/src/src/connection.c", "if (enc) {", 'if (getenv("DEBUG_PACKETS")) printf("[TX] type=%u len=%u\\n", conn->data[2] | (conn->data[3] << 8), (unsigned)conn->size);\r\n\tif (enc) {', 1)
-s = open("/src/src/connection.c", newline="").read()
-open("/src/src/connection.c", "w", newline="").write('#include <stdio.h>\n#include <stdlib.h>\n' + s)
-edit("/src/src/main.c", "switch(s->packet_type) {", 'if (getenv("DEBUG_PACKETS")) printf("[RX] type=%u len=%u\\n", s->packet_type, s->packet_size);\r\n\t\t\tswitch(s->packet_type) {', 1)
-edit("/src/CMakeLists.txt", "src/command.c", "src/command.c\n    src/bot_cmd.c", 1)
+
+def prepend(path, text):
+    s = open(path, newline="").read()
+    open(path, "w", newline="").write(text + s)
+
+main = "/src/src/main.c"
+edit(main, "BotTick(c);", "shield_tick(c);")
+# Koi command ya extra request nahi
+for line in ("command_handler(c, c->chat.player_name, c->chat.message);",
+             "command_handler(c, c->mail.sender_name, c->mail.content);",
+             "RequestAllianceGiftInfo(c);", "RequestRallyList(c);", "RequestAllianceMemberInfo(c);"):
+    edit(main, "\t\t\t\t\t" + line, "")
+prepend(main, '#include "connection.h"\nvoid shield_tick(Connection *c);\n')
+
+# Login ke baad sirf heartbeat, item use aur mail packet jaate hain
+edit("/src/src/connection.c", "if (enc) {",
+     "int type = conn->data[2] | (conn->data[3] << 8);\n"
+     "\tif (only_shield_packets && type != _MSG_REQUEST_ACTIVE && type != _MSG_REQUEST_USEITEM\n"
+     "\t\t&& type != _MSG_REQUEST_SENDREGMAIL) return true;\n"
+     '\tif (getenv("DEBUG_PACKETS")) printf("[TX] type=%d\\n", type);\n'
+     "\tif (enc) {")
+prepend("/src/src/connection.c", '#include <stdio.h>\n#include <stdlib.h>\n#include "packet_enum.h"\nextern int only_shield_packets;\n')
+edit("/src/CMakeLists.txt", "src/command.c", "src/command.c\n    src/shield.c")
