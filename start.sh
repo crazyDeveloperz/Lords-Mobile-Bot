@@ -8,8 +8,8 @@ cat > config.cfg <<CFG
 server.addr = ${SERVER_ADDR:-192.243.44.63}
 server.port = ${SERVER_PORT:-5999}
 client.version_major = ${VERSION_MAJOR:-2}
-client.version_minor = ${VERSION_MINOR:-197}
-client.version_patch = ${VERSION_PATCH:-308}
+client.version_minor = ${VERSION_MINOR:-214}
+client.version_patch = ${VERSION_PATCH:-328}
 client.language_code = 1
 data.path = ./data/
 admin.name = ${ADMIN_NAME}
