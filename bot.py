@@ -144,7 +144,7 @@ def run_client():
     with open("config.cfg", "w") as f:
         f.write(CONFIG)
     save(state="Login ho raha hai", last_login=time.time(), next_login=None)
-    p = subprocess.Popen(["stdbuf", "-oL", "./client"], stdout=subprocess.PIPE,
+    p = subprocess.Popen(["stdbuf", "-oL", "./client", "config.cfg"], stdout=subprocess.PIPE,
                          stderr=subprocess.STDOUT, text=True, errors="replace")
     lines = queue.Queue()
 
