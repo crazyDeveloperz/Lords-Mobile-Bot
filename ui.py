@@ -28,33 +28,52 @@ LOGIN = HEAD + """<form class="card login" method="post" action="/login">
 PANEL = HEAD + """<div class="wrap">
 <header><div class="logo">🛡️ Shield<span>Bot</span></div><a href="/logout">Logout</a></header>
 <div class="card hero"><div class="muted">Shield bacha hua</div><div class="big" id="left">--</div><div class="muted" id="ends"></div></div>
-<div class="grid">
-<div class="card"><div class="muted">🎁 Gifts opened (24h)</div><div class="big" id="gifts">0</div></div>
-<div class="card"><div class="muted">🤝 Help bheji (24h)</div><div class="big" id="helps">0</div></div></div>
 <h2>CONTROLS</h2><div class="card" id="sw"></div>
-<h2>RESOURCES</h2><div class="grid" id="res"></div>
-<h2>STATUS</h2><div class="card muted" id="st"></div></div>
+<h2>SHIELD PRIORITY</h2><div class="card"><div id="pr"></div><button class="btn" id="save">Save priority</button><div class="muted" id="msg">Upar wali pehle lagegi. Bina tick wali use nahi hogi.</div></div>
+<h2>STATUS</h2><div class="card" id="st"></div>
+<h2>PICHLE FAIL</h2><div class="card muted" id="fl"></div>
 <script>
-const $=id=>document.getElementById(id), when=s=>s?new Date(s*1000).toLocaleString():"-";
-const names={auto_shield:"Auto Shield",auto_gifts:"Auto Gift Open",auto_help:"Auto Guild Help"};
-for(const k in names){
-  $("sw").insertAdjacentHTML("beforeend",`<div class="row"><b>${names[k]}</b><button class="sw" role="switch" aria-label="${names[k]}" id="${k}"></button></div>`);
+const ALL=["4H","8H","12H","1D","3D","7D","14D"],$=i=>document.getElementById(i);
+let order=null,on={},dirty=false;
+const when=t=>t?new Date(t*1000).toLocaleString("en-IN",{timeZone:"Asia/Kolkata",dateStyle:"medium",timeStyle:"medium"})+" IST":"abhi tak nahi";
+const el=(tag,text,parent)=>{const e=document.createElement(tag);e.textContent=text;parent.append(e);return e};
+const btn=(t,p)=>{const b=el("button",t,p);b.className="btn";return b};
+const post=(u,v)=>fetch(u,{method:"POST",headers:{"X-Value":v}});
+function drawPriority(){
+  $("pr").replaceChildren();
+  order.forEach((n,i)=>{
+    const row=el("div","",$("pr"));row.style="display:flex;gap:8px;align-items:center;padding:6px 0";
+    const box=el("input","",row);box.type="checkbox";box.checked=!!on[n];box.onchange=()=>{on[n]=box.checked;dirty=true};
+    el("span",(i+1)+". "+n.replace("1D","24H")+" Shield",row).style.flex=1;
+    for(const [sym,d] of [["▲",-1],["▼",1]]){const b=btn(sym,row);b.style.cssText="width:44px;margin:0;padding:8px";b.disabled=i+d<0||i+d>=order.length;
+      b.onclick=()=>{[order[i],order[i+d]]=[order[i+d],order[i]];dirty=true;drawPriority()}}
+  });
 }
-for(const k in names)$(k).onclick=async()=>{
-  const on=$(k).getAttribute("aria-checked")!="true";
-  await fetch("/toggle",{method:"POST",headers:{"X-Key":k,"X-Value":on?"on":"off"}});load();
+$("save").onclick=async()=>{
+  const v=order.filter(n=>on[n]);
+  if(!v.length){$("msg").textContent="Kam se kam ek shield tick karo";return}
+  const r=await post("/priority",v.join(","));
+  $("msg").textContent=r.ok?"Saved, check ho raha hai":"Save nahi hua";if(r.ok)dirty=false;
 };
 async function load(){
-  const r=await fetch("/api");if(r.status==401)return location="/";
-  const d=await r.json(),m=Math.max(0,Math.floor(((d.shield_ends||0)-Date.now()/1000)/60));
-  $("left").textContent=Math.floor(m/60)+"h "+m%60+"m";$("ends").textContent="Khatam: "+when(d.shield_ends);
-  $("gifts").textContent=d.gifts_24h;$("helps").textContent=d.helps_24h;
-  for(const k in names)$(k).setAttribute("aria-checked",d[k]);
-  $("res").replaceChildren(...Object.entries(d.resources||{}).map(([n,v])=>{
-    const c=document.createElement("div");c.className="card";
-    c.append(Object.assign(document.createElement("div"),{className:"muted",textContent:n}),
-      Object.assign(document.createElement("div"),{className:"big",textContent:v}));return c}));
-  $("st").textContent="Last login: "+when(d.last_login)+" · Result: "+(d.last_result||"-")+" · Resource update: "+when(d.resources_at);
+  const r=await fetch("/api");if(r.status==401){location.reload();return}
+  const d=await r.json();
+  if(!dirty){order=[...d.priority,...ALL.filter(n=>!d.priority.includes(n))];on=Object.fromEntries(d.priority.map(n=>[n,true]));drawPriority()}
+  $("sw").replaceChildren();
+  const b=btn("Auto Shield: "+(d.auto_shield?"ON":"OFF"),$("sw"));
+  b.onclick=async()=>{await post("/toggle",d.auto_shield?"off":"on");load()};
+  const o=btn("Bot 24/7 Online: "+(d.online?"ON":"OFF"),$("sw"));
+  o.onclick=async()=>{await post("/online",d.online?"off":"on");load()};
+  el("div","Khud game khelna ho to Online OFF karo. OFF me shield nahi lagegi.",$("sw")).className="muted";
+  const left=Math.max(0,Math.floor((d.shield_ends||0)-Date.now()/1000));
+  $("st").replaceChildren();
+  for(const t of ["Bot: "+(d.state||"-")+(d.next_login?", agla login "+when(d.next_login):""),"Shield bachi: "+Math.floor(left/3600)+"h "+Math.floor(left%3600/60)+"m",
+    "Shield khatam: "+(left?when(d.shield_ends):"-"),"Last check: "+when(d.last_check),"Last login: "+when(d.last_login),
+    "Result: "+(d.last_result?(d.ok?"✅ ":"❌ ")+d.last_result:"-"),"Bag: "+(d.bag||"-")])el("div",t,$("st"));
+  if(d.detail)el("div","Log: "+d.detail,$("st")).className="muted";
+  $("fl").replaceChildren();
+  for(const f of d.fails||[])el("div",when(f.at)+": "+f.why,$("fl"));
+  if(!(d.fails||[]).length)$("fl").textContent="Koi fail nahi";
 }
-load();setInterval(load,15000);
+load();setInterval(load,10000);
 </script>"""
