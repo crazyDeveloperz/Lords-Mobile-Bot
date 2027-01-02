@@ -1,0 +1,23 @@
+services:
+  bot:
+    build: .
+    env_file: .env
+    restart: unless-stopped
+    ports:
+      # sirf VPS ke andar khulta hai (SSH tunnel se dekho). Sabke liye: "8000:8000"
+      - "127.0.0.1:8000:8000"
+    logging:
+      options: {max-size: "10m", max-file: "3"}
+
+  # Apna MongoDB chahiye to: docker compose --profile localdb up -d --build
+  mongo:
+    image: mongo:7
+    profiles: [localdb]
+    restart: unless-stopped
+    volumes:
+      - mongo-data:/data/db
+    logging:
+      options: {max-size: "10m", max-file: "3"}
+
+volumes:
+  mongo-data:

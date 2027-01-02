@@ -8,6 +8,11 @@ from pymongo import MongoClient
 
 from ui import LOGIN, PANEL
 
+if not os.path.exists("/etc/resolv.conf"):  # Termux: mongodb+srv ke liye DNS
+    import dns.resolver
+    dns.resolver.default_resolver = dns.resolver.Resolver(configure=False)
+    dns.resolver.default_resolver.nameservers = ["8.8.8.8", "1.1.1.1"]
+
 for name in ("IGG_ID", "DEVICE_UUID", "ACCESS_KEY", "ADMIN_NAME", "MONGO_URI", "PANEL_PASSWORD"):
     if not os.environ.get(name):
         raise SystemExit(f"set {name}")
@@ -155,6 +160,7 @@ def run_client():
 
     threading.Thread(target=reader, daemon=True).start()
     tail, logged, why, quiet = deque(maxlen=6), False, None, time.time()
+    online_at = 0
     try:
         while True:
             try:
@@ -178,7 +184,7 @@ def run_client():
             tail.append(line)
             try:
                 if line == "[LOGIN] ok":
-                    logged = True
+                    logged, online_at = True, time.time()
                     save(state="Online", ok=True, last_result="Login ho gaya", detail="")
                 elif m := re.match(r"\[STATUS\] ends_in=(\d+)", line):
                     save(shield_ends=time.time() + int(m[1]), last_check=time.time())
@@ -199,7 +205,7 @@ def run_client():
             except Exception as e:
                 print("Error:", type(e).__name__, flush=True)
         if logged:
-            return "Logout ho gaya (kahin aur login hua ya server ne band kiya)", tail
+            return f"Login ke {int(time.time() - online_at)}s baad server ne disconnect kiya", tail
         if any("session expired" in t for t in tail):
             return "Login fail: session expire, ACCESS_KEY dobara nikalo", tail
         return "Login fail: ACCESS_KEY, IGG_ID, DEVICE_UUID ya game version check karo", tail
