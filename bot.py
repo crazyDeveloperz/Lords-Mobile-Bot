@@ -1,5 +1,6 @@
-"""Har 3 min MongoDB check; shield 5 min ya kam bachi ho tabhi game login."""
-import hashlib, hmac, json, os, re, subprocess, threading, time
+"""Game me 24/7 online; disconnect ho to 10 min baad dobara login."""
+import hashlib, hmac, json, os, queue, re, subprocess, threading, time, urllib.request
+from collections import deque
 from urllib.parse import parse_qs
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -14,7 +15,7 @@ env = os.environ.get
 SECRETS = [env("ACCESS_KEY"), env("DEVICE_UUID")]
 KEY = {"_id": env("IGG_ID")}
 WAKE = threading.Event()
-RESET = threading.Event()  # ON / priority save par turant check
+RETRY = 600  # disconnect ke baad 10 min
 state = None  # MongoDB collection
 
 NAMES = ["4H", "8H", "12H", "1D", "3D", "7D", "14D"]
@@ -73,8 +74,9 @@ class Panel(BaseHTTPRequestHandler):
             if not self.logged_in():
                 return self.send(401)
             doc = state.find_one(KEY) or {}
-            data = {k: doc.get(k) for k in ("shield_ends", "last_check", "last_login", "ok", "last_result", "detail", "bag", "fails")}
+            data = {k: doc.get(k) for k in ("shield_ends", "last_check", "last_login", "ok", "last_result", "detail", "bag", "fails", "state", "next_login")}
             data["auto_shield"] = doc.get("auto_shield", True)
+            data["online"] = doc.get("online", True)
             data["priority"] = doc.get("priority") or DEFAULT_PRIORITY
             self.send(200, json.dumps(data), "application/json")
         else:
@@ -94,6 +96,8 @@ class Panel(BaseHTTPRequestHandler):
         value = self.headers.get("X-Value", "")
         if self.path == "/toggle" and value in ("on", "off"):
             save(auto_shield=value == "on")
+        elif self.path == "/online" and value in ("on", "off"):
+            save(online=value == "on")
         elif self.path == "/priority":
             picked = list(dict.fromkeys(value.split(",")))
             if not picked or any(n not in NAMES for n in picked):
@@ -101,8 +105,6 @@ class Panel(BaseHTTPRequestHandler):
             save(priority=picked)
         else:
             return self.send(400)
-        if value != "off":
-            RESET.set()
         WAKE.set()
         self.send(200, "ok", "text/plain")
 
@@ -116,51 +118,108 @@ def clean(text):
     return text
 
 
-def reason(text, code):
-    """(ok, wajah, detail)"""
-    ended = re.search(r"\[RESULT\] ends_in=(\d+)", text)
-    if ended:
-        return True, "Shield lag gayi" if "[INFO] Using" in text else "Shield pehle se active hai", ""
-    tail = " | ".join([l.strip() for l in text.splitlines() if l.strip() and not l.startswith("[TX]")][-4:])[-400:]
-    status = re.search(r"\[USEITEM\] status=(\d+)", text)
-    if "[LOGIN] ok" not in text:
-        if "session expired" in text:
-            why = "Login fail: session expire, ACCESS_KEY dobara nikalo"
-        elif code is None:
-            why = "Login fail: 90s tak server se jawab nahi aaya"
-        else:
-            why = "Login fail: ACCESS_KEY, IGG_ID, DEVICE_UUID ya game version check karo"
-    elif "[NODATA]" in text:
-        why = "Login hua, par shield/bag data server se nahi aaya"
-    elif "Bag mein shield nahi hai" in text:
-        why = "Selected type ki shield bag me nahi hai"
-    elif status and status[1] != "0":
-        why = f"Server ne shield reject ki (status {status[1]}). Battle Fury check karo"
-    elif "[INFO] Using" in text:
-        why = "Shield request bheji, par confirmation nahi aaya"
-    else:
-        why = "Login ke baad connection toota (kahin aur login to nahi?)"
-    return False, why, tail
+def control():
+    """Panel ki settings client ko do. Online OFF ho to False."""
+    doc = state.find_one(KEY) or {}
+    value = ",".join(doc.get("priority") or DEFAULT_PRIORITY) if doc.get("auto_shield", True) else "off"
+    with open("data/control.tmp", "w") as f:
+        f.write(value)
+    os.replace("data/control.tmp", "data/control.txt")
+    return doc.get("online", True)
 
 
-def session(priority):
-    """Ek login. (bache seconds ya None, ok, wajah, detail, bag)"""
+def fail(why, tail):
+    doc = state.find_one(KEY) or {}
+    save(ok=False, last_result=why, detail=" | ".join(tail)[-400:],
+         fails=([{"at": time.time(), "why": why}] + doc.get("fails", []))[:5])
+
+
+WHY = {"silent": "Server se 3 min tak jawab nahi aaya", "nodata": "Shield/bag data nahi aaya",
+       "noconfirm": "Shield request bheji, confirmation nahi aaya",
+       "nobag": "Selected type ki shield bag me nahi hai"}
+
+
+def run_client():
+    """Client chalta rahe tab tak yahin. Disconnect ki wajah return karta hai."""
     with open("config.cfg", "w") as f:
-        f.write(CONFIG + "protection.shield_priority = " + ", ".join("SHIELD_" + n for n in priority) + "\n")
-    code = None
+        f.write(CONFIG)
+    save(state="Login ho raha hai", last_login=time.time(), next_login=None)
+    p = subprocess.Popen(["stdbuf", "-oL", "./client", "config.cfg"], stdout=subprocess.PIPE,
+                         stderr=subprocess.STDOUT, text=True, errors="replace")
+    lines = queue.Queue()
+
+    def reader():
+        for line in p.stdout:
+            lines.put(line)
+        lines.put(None)
+
+    threading.Thread(target=reader, daemon=True).start()
+    tail, logged, why, quiet = deque(maxlen=6), False, None, time.time()
+    online_at = 0
     try:
-        r = subprocess.run(["stdbuf", "-oL", "./client"], capture_output=True, text=True,
-                           errors="replace", timeout=90)
-        text, code = r.stdout + r.stderr, r.returncode
-    except subprocess.TimeoutExpired as e:
-        text = (e.stdout or b"").decode(errors="replace") + (e.stderr or b"").decode(errors="replace")
-    except OSError as e:
-        text = "client start nahi hua: " + type(e).__name__
-    text = clean(text)
-    print(text, flush=True)
-    found = re.findall(r"\[RESULT\] ends_in=(\d+)", text)
-    bag = re.search(r"\[BAG\] (.+)", text)
-    return (int(found[-1]) if found else None, *reason(text, code), bag[1] if bag else None)
+        while True:
+            try:
+                if not control():
+                    return None, tail
+            except Exception as e:  # Mongo down ho to bhi client chalta rahe
+                print("Error:", type(e).__name__, flush=True)
+            if time.time() - quiet > 180:
+                return why or ("Connection atak gaya" if logged else "Login fail: server se jawab nahi"), tail
+            try:
+                line = lines.get(timeout=5)
+            except queue.Empty:
+                continue
+            if line is None:
+                break
+            quiet = time.time()
+            line = clean(line.strip())
+            if not line or line.startswith("[TX]"):
+                continue
+            print(line, flush=True)
+            tail.append(line)
+            try:
+                if line == "[LOGIN] ok":
+                    logged, online_at = True, time.time()
+                    save(state="Online", ok=True, last_result="Login ho gaya", detail="")
+                elif m := re.match(r"\[STATUS\] ends_in=(\d+)", line):
+                    save(shield_ends=time.time() + int(m[1]), last_check=time.time())
+                elif line.startswith("[BAG] "):
+                    save(bag=line[6:])
+                elif line == "[USED] ok":
+                    why = None
+                    save(ok=True, last_result="Shield lag gayi", detail="")
+                elif m := re.match(r"\[USEITEM\] status=(\d+)", line):
+                    if m[1] != "0":
+                        why = f"Server ne shield reject ki (status {m[1]}). Battle Fury check karo"
+                elif m := re.match(r"\[FAIL\] (\w+)", line):
+                    why = why if m[1] == "noconfirm" and why else WHY.get(m[1], m[1])
+                    fail(why, tail)
+                    if m[1] != "nobag":  # ye process ab band hoga
+                        p.wait(timeout=10)
+                        return "logged", tail
+            except Exception as e:
+                print("Error:", type(e).__name__, flush=True)
+        if logged:
+            return f"Login ke {int(time.time() - online_at)}s baad server ne disconnect kiya", tail
+        if any("session expired" in t for t in tail):
+            return "Login fail: session expire, ACCESS_KEY dobara nikalo", tail
+        return "Login fail: ACCESS_KEY, IGG_ID, DEVICE_UUID ya game version check karo", tail
+    finally:
+        if p.poll() is None:
+            p.kill()
+            p.wait()
+
+
+def auto_ping():
+    domain = env("KOYEB_PUBLIC_DOMAIN")
+    url = env("PING_URL") or (f"https://{domain}/health" if domain else None)
+    print("Auto ping:", url or "band (PING_URL set karo)", flush=True)
+    while url:
+        time.sleep(240)
+        try:
+            urllib.request.urlopen(url, timeout=20).close()
+        except Exception as e:
+            print("Ping fail:", type(e).__name__, flush=True)
 
 
 def main():
@@ -168,44 +227,27 @@ def main():
     state = MongoClient(env("MONGO_URI"))[env("MONGO_DB", "lmbot")].state
     server = ThreadingHTTPServer(("0.0.0.0", int(env("PORT", "8000"))), Panel)
     threading.Thread(target=server.serve_forever, daemon=True).start()
+    threading.Thread(target=auto_ping, daemon=True).start()
     os.makedirs("data", exist_ok=True)
-    fails, retry_at, forced = 0, 0, False
+    retry_at = 0
     while True:
-        pause = 180
         try:
-            if RESET.is_set():
-                RESET.clear()
-                fails, retry_at, forced = 0, 0, True
-            doc = state.find_one(KEY) or {}
-            left = int(doc.get("shield_ends", 0) - time.time())
-            on = doc.get("auto_shield", True)
-            save(last_check=time.time())
-            print(f"Shield bacha (Mongo): {max(left, 0) // 60} min, Auto Shield {'ON' if on else 'OFF'}", flush=True)
-            # login: 5 min ya kam bache, ya panel se ON / priority save
-            if on and time.time() >= retry_at and (forced or left <= 300):
-                forced = False
-                save(last_login=time.time())
-                result, ok, why, detail, bag = session(doc.get("priority") or DEFAULT_PRIORITY)
-                fields = {"ok": ok, "last_result": why, "detail": detail}
-                if bag:
-                    fields["bag"] = bag
-                if result is None:
-                    fails += 1
-                    # bag khali: 1h. Warna 2, 5, 15, 30 min
-                    wait = 3600 if why.startswith("Selected") else (120, 300, 900, 1800)[min(fails, 4) - 1]
-                    retry_at = time.time() + wait
-                    fields["fails"] = ([{"at": time.time(), "why": why}] + doc.get("fails", []))[:5]
+            if not control():
+                retry_at = 0
+                save(state="Band (panel se OFF)", next_login=None)
+            elif time.time() >= retry_at:
+                why, tail = run_client()
+                if why:
+                    if why != "logged":
+                        fail(why, tail)
+                    retry_at = time.time() + RETRY
+                    save(state="Offline", next_login=retry_at)
                 else:
-                    fails, retry_at, left = 0, 0, result
-                    fields["shield_ends"] = time.time() + result
-                save(**fields)
-            if left > 300:
-                pause = min(pause, left - 300 + 1)
-            elif retry_at > time.time():
-                pause = min(pause, retry_at - time.time() + 1)
+                    continue
         except Exception as e:
             print("Error:", type(e).__name__, flush=True)
-        WAKE.wait(pause)
+            retry_at = time.time() + 60
+        WAKE.wait(10)
         WAKE.clear()
 
 
